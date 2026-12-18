@@ -1,0 +1,30 @@
+title: Successful WebDAV MOVE or COPY on IIS
+id: 3fa01881-8893-4cce-a0e2-c473b65440a2
+status: experimental
+description: |
+  A WebDAV MOVE or COPY created or replaced a resource. Standard IIS logs record
+  the source path and normally omit the Destination header. Treat this as a lead
+  when checking a possible upload. Compare the user and request time with file
+  writes in the web root to identify the destination and its final extension.
+references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/webdav/
+  - https://www.rfc-editor.org/rfc/rfc4918.html#section-9.8.5
+  - https://www.rfc-editor.org/rfc/rfc4918.html#section-9.9.4
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+logsource:
+  category: webserver
+  service: iis
+detection:
+  selection:
+    IISLogType: IIS
+    cs-method:
+      - MOVE
+      - COPY
+    sc-status:
+      - 201
+      - 204
+  condition: selection
+falsepositives:
+  - Routine file management or publishing on a WebDAV-enabled site
+level: low

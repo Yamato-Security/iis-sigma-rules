@@ -1,12 +1,11 @@
-title: Script Uploaded or File Moved Through WebDAV on IIS
+title: Successful PUT to a Script or Executable Path on IIS
 id: 18251158-39bb-4a53-a6f4-6128a9549764
 status: experimental
 description: |
-  Detects a successful WebDAV PUT of a server-side script or executable file, and a
-  successful WebDAV MOVE or COPY. Attackers upload a web shell directly, or upload it with a
-  harmless extension and then rename it with MOVE. IIS logs the source of a MOVE or COPY,
-  not the Destination header, so look at the files written in the web root at that time.
-  Check the authenticated user in cs-username and the WebDAV authoring rules of the site.
+  IIS logged a successful PUT to a script, executable or configuration path.
+  Confirm the file was written and check the site's handler mappings. Compare
+  the authenticated user in cs-username with the site's authoring rules and
+  check for subsequent requests to that file.
 references:
   - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/webdav/
   - https://attack.mitre.org/techniques/T1505/003/
@@ -19,23 +18,15 @@ logsource:
   category: webserver
   service: iis
 detection:
-  request:
-    IISLogType: IIS
   put_script:
+    IISLogType: IIS
     cs-method: PUT
     sc-status:
       - 200
       - 201
       - 204
     IISCanonicalPath|re: '\.(?:aspx|ashx|asmx|asp|asa|cer|cdx|config|soap|svc|xamlx|rem|php\d?|phtml|jsp|jspx|shtml|shtm|stm|exe|dll|bat|cmd|ps1|vbs|hta|war)$'
-  move_or_copy:
-    cs-method:
-      - MOVE
-      - COPY
-    sc-status:
-      - 201
-      - 204
-  condition: request and (put_script or move_or_copy)
+  condition: put_script
 falsepositives:
   - Publishing through WebDAV by site administrators
 level: high

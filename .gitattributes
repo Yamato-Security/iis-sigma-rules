@@ -1,0 +1,2 @@
+# The multi-document YAML separators and embedded rule text must match on Windows.
+*.yml text eol=lf

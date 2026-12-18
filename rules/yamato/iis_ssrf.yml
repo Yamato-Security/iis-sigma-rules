@@ -2,13 +2,13 @@ title: Server-Side Request Forgery in an IIS Request
 id: 0cebaba6-438f-4a2a-acdd-d5e1fc83dc81
 status: experimental
 description: |
-  Detects a URL to a cloud instance metadata service, to the server itself, or with a scheme
-  that web applications rarely fetch (gopher, dict, ldap, tftp, jar or netdoc) in the decoded
-  request URI (IISDecodedURI). If the application fetches it, an attacker can read cloud
-  credentials or reach internal services. Requests answered with 404 are left out. Check
-  outbound connections from the server and the cloud audit logs for use of the instance's
-  credentials.
+  Looks for URLs to instance metadata or loopback services and unusual schemes in the
+  decoded URI. Local Exchange sign-in redirects and navigation telemetry are excluded only
+  for a single expected URL. Verify whether the server contacted the destination and check
+  cloud audit logs for subsequent activity. A 404 is included only for IIS filtering
+  substatuses 5, 11, 18 or 19.
 references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
   - https://owasp.org/www-community/attacks/Server_Side_Request_Forgery
   - https://cwe.mitre.org/data/definitions/918.html
   - https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service
@@ -26,19 +26,37 @@ logsource:
 detection:
   request:
     IISLogType: IIS
-  ssrf:
+  metadata:
+    # Require a target host, rather than an IP or domain in a search or a DNS suffix.
     IISDecodedURI|re: |
       (?ix)
-        # Cloud instance metadata services
-        \b169\.254\.169\.254\b | \b169\.254\.170\.2\b | \bmetadata\.google\.internal\b | \bmetadata\.azure\.com\b
-      | \[fd00:ec2::254\] | \b0xa9fea9fe\b | \b2852039166\b
-        # Schemes that web applications rarely fetch
-      | [=,]\s*(?:gopher|dict|ldap|ldaps|tftp|jar|netdoc)://
-        # A URL to the server itself
-      | =\s*(?:https?|ftp)://(?:[^/@?&]*@)?(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1?\]|\[::ffff:127\.0\.0\.1\]|0x7f[0-9a-f]{6}|2130706433)(?::\d+)?(?:[/?\#&]|$)
+      (?://(?:[^/@?&\s]*@)?|=\s*)
+      (?:169\.254\.169\.254|169\.254\.170\.2|metadata\.google\.internal|metadata\.azure\.com|\[fd00:ec2::254\]|0xa9fea9fe|2852039166)
+      (?::\d+)?(?:[/?\#&]|$)
+  unusual_scheme:
+    IISDecodedURI|re: '(?i)[=,]\s*(?:gopher|dict|ldap|ldaps|tftp|jar|netdoc)://'
+  loopback:
+    IISDecodedURI|re: '(?i)=\s*(?:https?|ftp)://(?:[^/@?&]*@)?(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1?\]|\[::ffff:127\.0\.0\.1\]|0x7f[0-9a-f]{6}|2130706433)(?::\d+)?(?:[/?#&]|$)'
+  local_owa_redirect:
+    # Exchange records its own sign-in return URL and navigation telemetry.
+    c-ip:
+      - '::1'
+      - '127.0.0.1'
+    IISCanonicalPath:
+      - /owa/auth/logon.aspx
+      - /owa/plt1.ashx
+    IISDecodedURI|re: '(?i)[?&](?:url|refurl)=https://localhost/(?:ecp|owa)/'
+  another_url:
+    IISDecodedURI|re: '(?is)://.*://'
   filter_not_found:
     sc-status: 404
-  condition: request and not filter_not_found and ssrf
+  request_filtering:
+    sc-substatus:
+      - 5   # URL sequence denied
+      - 11  # Double escaping
+      - 18  # Query string sequence denied
+      - 19  # Filtering rule denied the request
+  condition: request and (not filter_not_found or request_filtering) and (metadata or unusual_scheme or (loopback and (not local_owa_redirect or another_url)))
 falsepositives:
   - Applications that redirect to a local address in a test environment
   - Authorized vulnerability scans

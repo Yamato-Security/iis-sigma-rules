@@ -2,14 +2,13 @@ title: OS Command Injection in an IIS Request
 id: e2327799-5bb9-4da5-8622-1ae78aa39780
 status: experimental
 description: |
-  Detects operating system commands in the decoded request URI (IISDecodedURI): a command
-  after a shell separator, pipe or command substitution, a parameter whose value is a
-  reconnaissance command (as a web shell receives it), and interpreter command lines such as
-  `cmd /c`, encoded PowerShell, download cradles, LOLBins and reverse shells. A single `&`
-  counts only when a space follows, because it also separates query parameters. Requests
-  answered with 404 are left out. Look for child processes of w3wp.exe, new files in the web
-  root and outbound connections from the server around the request time.
+  Looks for commands in URI parameters and after shell separators. This includes
+  interpreter arguments, reconnaissance commands and command lines sent to web shells. A
+  single `&` counts as a separator only before whitespace, because it also separates query
+  parameters. Check the IIS worker process tree, file writes and outbound connections at
+  the request time. A 404 is included only for IIS filtering substatuses 5, 11, 18 or 19.
 references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
   - https://owasp.org/www-community/attacks/Command_Injection
   - https://cwe.mitre.org/data/definitions/78.html
   - https://attack.mitre.org/techniques/T1505/003/
@@ -66,9 +65,18 @@ detection:
       | \b(?:/bin/)?(?:ba|z)?sh\s+-[ci]\s
       | /dev/(?:tcp|udp)/
       | \bnc(?:at)?\s+(?:-\w+\s+)*-e\s
+  filter_label:
+    # These field names also appear as harmless search and sort values.
+    IISDecodedURI|re: '(?i)^[^?]*\?(?:sort|sortby|orderby|field|column|groupby|q|query|search)=(?:hostname|systeminfo)$'
   filter_not_found:
     sc-status: 404
-  condition: request and not filter_not_found and cmdi
+  request_filtering:
+    sc-substatus:
+      - 5   # URL sequence denied
+      - 11  # Double escaping
+      - 18  # Query string sequence denied
+      - 19  # Filtering rule denied the request
+  condition: request and (not filter_not_found or request_filtering) and cmdi and not filter_label
 falsepositives:
   - Searches or articles about command lines on the site
   - Authorized vulnerability scans

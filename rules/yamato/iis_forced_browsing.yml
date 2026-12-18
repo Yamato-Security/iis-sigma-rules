@@ -2,14 +2,12 @@ title: Forced Browsing Attempt for a Sensitive or Administrative Path on IIS
 id: 6f97c1b5-2c13-4d52-bf5a-09f2de81f8ae
 status: experimental
 description: |
-  Detects a request that IIS did not serve for a path that directory and file enumeration
-  tools try and that visitors do not request: version control and secret files, IIS
-  configuration and its backups, archives with backup names, ASP.NET diagnostic handlers,
-  FrontPage and legacy IIS folders, the admin pages of other platforms (WordPress,
-  phpMyAdmin, Tomcat, Spring Boot, JBoss and Solr), CGI folders and Apache status pages.
-  A served sensitive file is reported by "Sensitive File Served by IIS" instead, and a served
-  admin page of another platform means that the site runs it. Many such requests from one
-  client in a short time mean a scan. Check what else that client requested and received.
+  A sensitive or administrative path returned a redirect or error, or the
+  site did not log a status. The outcome of a probe can be unknown. Enumeration
+  tools often try version control directories, exposed backups, IIS configuration
+  and admin paths associated with other platforms. Check for repeated probes
+  from the same client and subsequent successful reads. A redirect can be a
+  normal sign-in flow. A 304 cache check is excluded.
 references:
   - https://owasp.org/www-community/attacks/Forced_browsing
   - https://attack.mitre.org/techniques/T1595/003/
@@ -24,6 +22,15 @@ logsource:
 detection:
   request:
     IISLogType: IIS
+  write:
+    cs-method:
+      - PUT
+      - MOVE
+      - COPY
+      - DELETE
+  success:
+    sc-status|gte: 200
+    sc-status|lt: 300
   probe:
     IISCanonicalPath|re: |
       (?x)
@@ -42,12 +49,9 @@ detection:
       | /(?:phpmyadmin|pma|myadmin|mysqladmin|adminer)(?:/|\.php$|$) | /phpinfo\.php$
       | /(?:manager/html|host-manager/html|jmx-console|web-console|invoker|solr/admin)(?:/|$) | /actuator(?:/|$)
       | /(?:web|meta)-inf/ | /cgi-(?:bin|sys)/ | /server-(?:status|info)$
-  filter_served:
-    sc-status:
-      - 200
-      - 206
-      - 304
-  condition: request and not filter_served and probe
+  cache_check:
+    sc-status: 304
+  condition: request and probe and not (write or success or cache_check)
 falsepositives:
   - Authorized vulnerability scans
   - Browser extensions and monitoring tools that check well-known paths

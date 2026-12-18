@@ -2,14 +2,13 @@ title: SQL Injection in an IIS Request
 id: 2a16c189-607d-498b-9d98-b889395b4261
 status: experimental
 description: |
-  Detects SQL injection syntax in the decoded request URI (IISDecodedURI): a UNION query,
-  a comparison after a closing quote, a comment after a quote, a time delay, an error-based
-  conversion, a system catalog or database function, character concatenation or a stacked
-  statement. IIS logs only the URI, so payloads in a POST body, a cookie or a header are not
-  visible. Requests answered with 404 are left out because they did not reach an existing
-  page. A 500 can mean that the injected text broke the query. Compare the responses for the
-  same page and check the application and database logs.
+  Detects SQL syntax in the decoded request path and query, including UNION queries,
+  comparisons, delays, conversions, system catalogs and stacked statements. A 500 response
+  can come from a failed query. Compare responses to the same endpoint and check the
+  application and database logs. The request body is unavailable in W3C logs. A 404 is
+  included only for IIS filtering substatuses 5, 11, 18 or 19.
 references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
   - https://owasp.org/www-community/attacks/SQL_Injection
   - https://cwe.mitre.org/data/definitions/89.html
 author: Zach Mathis (@yamatosecurity)
@@ -27,7 +26,10 @@ detection:
     IISDecodedURI|re: |
       (?ix)
         # A UNION query, with spaces, parentheses or comments between the keywords
-        \bunion(?:\s|\(|/\*!?\d*|\*/)+(?:(?:all|distinct)(?:\s|\(|/\*!?\d*|\*/)+)?select\b
+        \bunion
+        (?:\s|\(|/\*(?:[^*]|\*+[^*/])*\*+/|/\*!\d*|\*/)+
+        (?:(?:all|distinct)(?:\s|\(|/\*(?:[^*]|\*+[^*/])*\*+/|/\*!\d*|\*/)+)?
+        select\b
         # A comparison after a closing quote, such as ' or '1'='1
       | ['"]\s*\)*\s*(?:or|and|xor)\s+\(?\s*(?:'[^']*'|"[^"]*"|\d+|true|false|null)\s*(?:=|<>|!=|<|>|\blike\b|\bis\b)
         # A comparison between numbers, such as 1 AND 5717=5717
@@ -60,7 +62,13 @@ detection:
       | ;\s*delete\s+from\b
   filter_not_found:
     sc-status: 404
-  condition: request and not filter_not_found and sqli
+  request_filtering:
+    sc-substatus:
+      - 5   # URL sequence denied
+      - 11  # Double escaping
+      - 18  # Query string sequence denied
+      - 19  # Filtering rule denied the request
+  condition: request and (not filter_not_found or request_filtering) and sqli
 falsepositives:
   - Searches or articles about SQL on the site
   - Authorized vulnerability scans

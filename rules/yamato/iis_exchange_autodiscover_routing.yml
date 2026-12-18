@@ -1,0 +1,35 @@
+title: Exchange Autodiscover Routing Consistent With ProxyShell in IIS
+id: 03e19001-c6f0-448c-b62e-d93560c108bc
+related:
+  - id: 23eee45e-933b-49f9-ae1b-df706d2d52ef
+    type: derived
+status: experimental
+description: |
+  An Exchange Autodiscover JSON request carries a second Exchange endpoint in the
+  query. IIS normally logs the front-end path in cs-uri-stem and the embedded
+  route in cs-uri-query. Check the Exchange HTTP proxy and PowerShell logs for
+  the same request. A response code alone cannot establish exploitation.
+references:
+  - https://cloud.google.com/blog/topics/threat-intelligence/pst-want-shell-proxyshell-exploiting-microsoft-exchange-servers
+  - https://github.com/SigmaHQ/sigma/blob/9860d0e7c7dff5cb1bc465b3fb4f0c9a781a1072/rules-emerging-threats/2021/Exploits/ProxyShell-Exploit/web_exchange_proxyshell.yml
+  - https://github.com/splunk/attack_data/tree/9eeb7b54cba8d8b79988f8c9f9ce505d1eadcd76/datasets/attack_techniques/T1190/proxyshell
+author: Zach Mathis (@yamatosecurity), with reference to Florian Roth (Nextron Systems) and Rich Warren
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+logsource:
+  category: webserver
+  service: iis
+detection:
+  autodiscover:
+    IISLogType: IIS
+    IISCanonicalPath: '/autodiscover/autodiscover.json'
+  backend:
+    IISDecodedURI|re: '(?i)\?.*?/(?:powershell|ews/exchange\.asmx|mapi/(?:nspi|emsmdb)|autodiscover/autodiscover\.xml)(?:[/?&\s]|$)'
+  token:
+    IISDecodedURI|re: '(?i)[?&]x-rps-cat='
+  condition: autodiscover and (backend or token)
+falsepositives:
+  - Authorized exposure scans or application security testing
+level: high

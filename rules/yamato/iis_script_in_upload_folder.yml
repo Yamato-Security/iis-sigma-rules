@@ -2,11 +2,11 @@ title: Server-Side Script Requested From an Upload Folder on IIS
 id: 76a9fcb7-278a-4086-a069-ff8a4679038b
 status: experimental
 description: |
-  Detects a request for a server-side script (ASP.NET, classic ASP, PHP, JSP or server-side
-  includes) under an upload, attachment or temporary folder that IIS did not refuse. Files in
-  these folders come from users, so a script there that runs is often a web shell uploaded
-  through a file upload feature. Responses 401, 403 and 404 are left out. Check when the
-  file was created, who first requested it and whether its handler mapping allows scripts.
+  A GET or POST targeted a server-side script in an upload, attachment or temporary
+  folder. This includes requests with path information following the script name.
+  Responses 401, 403 and 404 are excluded. Check the handler mapping and worker
+  process activity before concluding the script ran. WebDAV writes are checked
+  separately.
 references:
   - https://owasp.org/www-community/vulnerabilities/Unrestricted_File_Upload
   - https://attack.mitre.org/techniques/T1505/003/
@@ -21,7 +21,10 @@ logsource:
 detection:
   selection:
     IISLogType: IIS
-    IISCanonicalPath|re: '/(?:uploads?|uploaded|uploadfiles|upload_files|user_?uploads?|userfiles|user_files|attachments?|temp|tmp)/(?:[^/]+/)*[^/]+\.(?:aspx|ashx|asmx|asp|asa|cer|cdx|soap|svc|xamlx|rem|php\d?|phtml|jsp|jspx|shtml|shtm|stm)$'
+    cs-method:
+      - GET
+      - POST
+    IISCanonicalPath|re: '/(?:uploads?|uploaded|uploadfiles|upload_files|user_?uploads?|userfiles|user_files|attachments?|temp|tmp)/(?:[^/]+/)*[^/]+\.(?:aspx|ashx|asmx|asp|asa|cer|cdx|soap|svc|xamlx|rem|php\d?|phtml|jsp|jspx|shtml|shtm|stm)(?:/|$)'
   filter_refused:
     sc-status:
       - 401

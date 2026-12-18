@@ -1,17 +1,14 @@
-title: Sensitive File Served by IIS
+title: IIS GET for a Sensitive File With a 200, 206 or 304 Response
 id: ab9f3a6c-9c1d-4a02-85b0-d60af7298a76
 status: experimental
 description: |
-  Detects a successful response (200, 206 or 304) for a file that a web site should not serve:
-  configuration and secret files, private keys and publishing profiles, source code and
-  project files, databases and dumps, backups and editor copies, version control and IDE
-  folders, ASP.NET diagnostic handlers, App_Data, App_Code and bin contents, FrontPage
-  private folders and log files. The rule checks IISCanonicalPath, so trailing dots and
-  spaces, `::$DATA` and backslashes do not hide the name. IIS refuses many of these by
-  default: request filtering answers 404.7 or 404.8, and a file without a MIME type gets
-  404.3, which also shows that the file exists. A 304 means the client already had a copy.
-  Check the number of bytes sent and who else requested the file.
+  A GET for a sensitive path returned 200, 206 or 304. Look for configuration files,
+  keys, source code, databases, backups and diagnostic handlers. IISCanonicalPath
+  accounts for trailing dots, path parameters and alternate separators. A 304 is a
+  cache validation response with no body. Even a 200 may be a login or error page.
+  Check the response size, handler and adjacent requests before reporting disclosure.
 references:
+  - https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5
   - https://owasp.org/www-community/attacks/Forced_browsing
   - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
   - https://learn.microsoft.com/en-us/troubleshoot/developer/webapps/iis/health-diagnostic-performance/http-status-code
@@ -26,8 +23,9 @@ logsource:
   category: webserver
   service: iis
 detection:
-  served:
+  read:
     IISLogType: IIS
+    cs-method: GET
     sc-status:
       - 200
       - 206
@@ -57,7 +55,7 @@ detection:
       | /_vti_(?:pvt|cnf)/ | \.log$
   filter_thumbnail_cache:
     IISCanonicalPath|endswith: '/thumbs.db'
-  condition: served and sensitive_file and not filter_thumbnail_cache
+  condition: read and sensitive_file and not filter_thumbnail_cache
 falsepositives:
   - Sites that intentionally publish archives, logs or certificates
   - Administrators viewing ELMAH or trace pages

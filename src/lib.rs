@@ -114,7 +114,7 @@ const OSTMANN: [RuleFile; 2] = rules!(
         "web_cve_2026_142748_winsxs_traversal",
     ]
 );
-const YAMATO_RULES: [RuleFile; 12] = yamato!(
+const YAMATO_RULES: [RuleFile; 19] = yamato!(
     false,
     [
         "iis_path_query_confusion",
@@ -127,8 +127,15 @@ const YAMATO_RULES: [RuleFile; 12] = yamato!(
         "iis_sensitive_file_served",
         "iis_script_in_upload_folder",
         "iis_webdav_upload",
+        "iis_webdav_move_or_copy",
         "iis_forced_browsing",
         "iis_scanner_user_agent",
+        "iis_exchange_autodiscover_routing",
+        "iis_exchange_static_resource_post",
+        "iis_sharepoint_toolpane",
+        "iis_sharepoint_spinstall",
+        "iis_short_name_probe",
+        "iis_f5_management_post",
     ]
 );
 const IIS2HEAL: &str = "https://github.com/axoncs/IIS2heal/blob/5d14ddf16cb3a239830ae890ebdc15ed6880b7aa/Find-IISCompromise.ps1";
@@ -179,7 +186,7 @@ const fn join<const N: usize>(parts: &[&[RuleFile]]) -> [RuleFile; N] {
 
 /// Every rule file, in the order scanners load them: single rules first, then correlation
 /// files. Alerts for one request follow this order.
-pub const RULES: &[RuleFile] = &join::<42>(&[
+pub const RULES: &[RuleFile] = &join::<49>(&[
     &SIGMAHQ,
     &BLUEFOX,
     &IIS2BLEED_KIT,
@@ -290,3 +297,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod detections;

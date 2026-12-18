@@ -1,0 +1,33 @@
+title: POST to the F5 iControl Bash Endpoint in IIS
+id: 84128bad-b12a-4683-8024-b0ca4db72be4
+related:
+  - id: 85254a62-22be-4239-b79c-2ec17e566c37
+    type: derived
+status: experimental
+description: |
+  A client posted to the F5 management endpoint. This supplements the
+  SigmaHQ query check when IIS records the endpoint in cs-uri-stem. On a
+  site with no F5 proxy, a match can be an automated probe. Inspect the
+  proxy configuration and backend audit logs to determine what happened.
+references:
+  - https://github.com/SigmaHQ/sigma/blob/97a340da810a1dc0a0f937caf462c912a9923528/rules/web/webserver_generic/web_f5_tm_utility_bash_api_request.yml
+  - https://learn.microsoft.com/en-us/iis/configuration/system.applicationhost/sites/site/logfile/
+author: Zach Mathis (@yamatosecurity), based on the SigmaHQ rule by Nasreddine Bencherchali (Nextron Systems) and Thurein Oo
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+logsource:
+  category: webserver
+  service: iis
+detection:
+  selection:
+    IISLogType: IIS
+    cs-method: POST
+    IISCanonicalPath|endswith:
+      - '/mgmt/tm/util/bash'
+      - '/mgmt/tm/util/bash/'
+  condition: selection
+falsepositives:
+  - Authorized requests through an IIS reverse proxy
+level: medium
