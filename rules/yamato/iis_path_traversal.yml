@@ -1,0 +1,62 @@
+title: Path Traversal or File Inclusion in an IIS Request
+id: 69d8ae92-5b1d-4dee-ad1b-4d08eac8ae67
+status: experimental
+description: |
+  Looks for repeated parent-directory segments, references to system files, null bytes near
+  extensions and file inclusion wrappers. It also checks the logged URI for legacy
+  encodings. Compare response sizes with ordinary requests for the same resource and look
+  for related file access. A 404 is included only for IIS filtering substatuses 5, 11, 18
+  or 19.
+references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
+  - https://owasp.org/www-community/attacks/Path_Traversal
+  - https://cwe.mitre.org/data/definitions/22.html
+  - https://cwe.mitre.org/data/definitions/98.html
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.collection
+  - attack.t1005
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  traversal:
+    IISDecodedURI|re: |
+      (?ix)
+        # Three or more parent directory segments
+        (?:\.{2,}[/\\]+){3,}
+        # A parent segment that leads to a well-known system or configuration file
+      | \.\.[/\\]+(?:[^?&\#]*?[/\\])?(?:windows[/\\](?:win\.ini|system\.ini|system32[/\\]|repair[/\\]|panther[/\\])|winnt[/\\]|boot\.ini|inetpub[/\\]|web\.config\b|applicationhost\.config|machine\.config|global\.asax?\b|etc[/\\](?:passwd|shadow|hosts|group|issue)\b|proc[/\\]self[/\\]|\.ssh[/\\]|\.aws[/\\]credentials)
+        # An absolute system path as a parameter value
+      | =\s*(?:file:/+)?(?:[a-z]:)?[/\\]+(?:windows[/\\](?:win\.ini|system\.ini|system32[/\\])|winnt[/\\]|boot\.ini|inetpub[/\\]|etc[/\\](?:passwd|shadow|hosts)\b|proc[/\\]self[/\\])
+        # A null byte after or before a file extension
+      | \.[a-z0-9]{1,5}\x00
+      | \x00\.[a-z0-9]{1,5}
+        # File inclusion wrappers
+      | =\s*(?:php://(?:filter|input|fd|memory|temp)|expect://|phar://|zip://|compress\.zlib://|glob://|file:/{2,3}[a-z/\\])
+  traversal_encoding:
+    # Overlong UTF-8 and malformed escapes used by legacy IIS scanners.
+    c-uri|re: '(?i)%c0%(?:ae|af|2f|5c|9v|qf)|%c1%(?:1c|9c|pc|8s)|%e0%80%(?:ae|af)|%f0%80%80%(?:ae|af)'
+  traversal_unicode:
+    # Check for the legacy encoding in the log and a parent segment in the
+    # decoded URI. Include full-width dots and alternate slash characters.
+    c-uri|re: '(?i)%u(?:002e|002f|005c|2215|2216|ff0e|ff0f|ff3c|2024)'
+    IISDecodedURI|re: '[.\x{ff0e}\x{2024}]{2}[/\\\x{2215}\x{2216}\x{ff0f}\x{ff3c}]'
+  filter_not_found:
+    sc-status: 404
+  request_filtering:
+    sc-substatus:
+      - 5   # URL sequence denied
+      - 11  # Double escaping
+      - 18  # Query string sequence denied
+      - 19  # Filtering rule denied the request
+  condition: request and (not filter_not_found or request_filtering) and 1 of traversal*
+falsepositives:
+  - Applications that pass relative or absolute file paths as parameters
+  - Authorized vulnerability scans
+level: high

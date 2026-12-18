@@ -1,0 +1,42 @@
+title: SQL Server Command Execution or File Access Through an IIS Request
+id: 49d9919e-6646-435a-ad26-e0b5191cfa50
+status: experimental
+description: |
+  Detects SQL Server extended stored procedures, OLE Automation, ad hoc queries and
+  configuration changes in the decoded URI. Check SQL Server logs for configuration changes
+  and look for unexpected file access or child processes of sqlservr.exe. A request alone
+  cannot establish command execution. A 404 is included only for IIS filtering substatuses
+  5, 11, 18 or 19.
+references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
+  - https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/xp-cmdshell-transact-sql
+  - https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/xp-cmdshell-server-configuration-option
+  - https://attack.mitre.org/techniques/T1505/001/
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.execution
+  - attack.t1059.003
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  procedure:
+    IISDecodedURI|re: '(?i)\b(?:xp_cmdshell|sp_oacreate|sp_oamethod|sp_oagetproperty|xp_regread|xp_regwrite|xp_dirtree|xp_subdirs|xp_fileexist|xp_servicecontrol|xp_availablemedia|xp_loginconfig|sp_addextendedproc|sp_execute_external_script|sp_makewebtask|sp_addsrvrolemember|sp_addlogin)\b|\bopen(?:rowset|datasource|query)\s*\(|\bsp_configure\b.{0,40}?(?:show\s+advanced\s+options|xp_cmdshell|ole\s+automation\s+procedures|clr\s+enabled|ad\s+hoc\s+distributed\s+queries)|\bbulk\s+insert\b.{1,200}?\bfrom\b'
+  filter_not_found:
+    sc-status: 404
+  request_filtering:
+    sc-substatus:
+      - 5   # URL sequence denied
+      - 11  # Double escaping
+      - 18  # Query string sequence denied
+      - 19  # Filtering rule denied the request
+  condition: request and procedure and (not filter_not_found or request_filtering)
+falsepositives:
+  - Searches or articles about SQL Server on the site
+  - Authorized vulnerability scans
+level: high

@@ -1,0 +1,58 @@
+title: Forced Browsing Attempt for a Sensitive or Administrative Path on IIS
+id: 6f97c1b5-2c13-4d52-bf5a-09f2de81f8ae
+status: experimental
+description: |
+  A sensitive or administrative path returned a redirect or error, or the
+  site did not log a status. The outcome of a probe can be unknown. Enumeration
+  tools often try version control directories, exposed backups, IIS configuration
+  and admin paths associated with other platforms. Check for repeated probes
+  from the same client and subsequent successful reads. A redirect can be a
+  normal sign-in flow. A 304 cache check is excluded.
+references:
+  - https://owasp.org/www-community/attacks/Forced_browsing
+  - https://attack.mitre.org/techniques/T1595/003/
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.reconnaissance
+  - attack.t1595.003
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  write:
+    cs-method:
+      - PUT
+      - MOVE
+      - COPY
+      - DELETE
+  success:
+    sc-status|gte: 200
+    sc-status|lt: 300
+  probe:
+    IISCanonicalPath|re: |
+      (?x)
+        # Version control folders, secrets and container files
+        /\.(?:git|svn|hg|bzr|cvs|vscode|idea|aws|ssh|docker|kube)(?:/|$)
+      | /\.(?:env|htpasswd|htaccess|npmrc|netrc|git-credentials|dockercfg|ds_store|bash_history)(?:\.[^/]*)?$
+      | /(?:id_rsa|id_dsa|id_ecdsa|id_ed25519)$ | /(?:appsettings(?:\.[^/]+)?|secrets)\.json$ | /docker-compose\.ya?ml$
+        # IIS configuration, ASP.NET handlers, FrontPage and legacy IIS folders
+      | /web\.config(?:\.[^/]+)?$ | /(?:trace|elmah|glimpse)\.axd(?:/|$) | /_vti_(?:pvt|cnf|bin)/
+      | /(?:iisadmin|iisadmpwd|iishelp|msadc|_mem_bin|iissamples)(?:/|$) | /app_data/ | /bin/[^/]+\.dll$
+        # Backup copies and archives with backup names
+      | /(?:backups?|bak|old|site|www|wwwroot|web|website|htdocs|inetpub|db|database|dump)(?:[-_.][^/]*)?\.(?:zip|rar|7z|tar|tgz|gz|bz2|sql|bak)$
+      | \.(?:aspx|config|asax|cs)\.(?:bak|old|orig|save|swp|txt)$
+        # Admin pages of other platforms, CGI folders and Apache status pages
+      | /wp-(?:admin|login\.php|content|includes|config\.php)(?:/|$) | /xmlrpc\.php$
+      | /(?:phpmyadmin|pma|myadmin|mysqladmin|adminer)(?:/|\.php$|$) | /phpinfo\.php$
+      | /(?:manager/html|host-manager/html|jmx-console|web-console|invoker|solr/admin)(?:/|$) | /actuator(?:/|$)
+      | /(?:web|meta)-inf/ | /cgi-(?:bin|sys)/ | /server-(?:status|info)$
+  cache_check:
+    sc-status: 304
+  condition: request and probe and not (write or success or cache_check)
+falsepositives:
+  - Authorized vulnerability scans
+  - Browser extensions and monitoring tools that check well-known paths
+level: low

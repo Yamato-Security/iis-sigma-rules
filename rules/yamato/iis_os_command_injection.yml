@@ -1,0 +1,83 @@
+title: OS Command Injection in an IIS Request
+id: e2327799-5bb9-4da5-8622-1ae78aa39780
+status: experimental
+description: |
+  Looks for commands in URI parameters and after shell separators. This includes
+  interpreter arguments, reconnaissance commands and command lines sent to web shells. A
+  single `&` counts as a separator only before whitespace, because it also separates query
+  parameters. Check the IIS worker process tree, file writes and outbound connections at
+  the request time. A 404 is included only for IIS filtering substatuses 5, 11, 18 or 19.
+references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
+  - https://owasp.org/www-community/attacks/Command_Injection
+  - https://cwe.mitre.org/data/definitions/78.html
+  - https://attack.mitre.org/techniques/T1505/003/
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.execution
+  - attack.t1059
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  cmdi:
+    IISDecodedURI|re: |
+      (?ix)
+        # A command after a shell separator, pipe or command substitution
+        (?:[;|`\r\n]|&&|&\s|\$\()\s*(?:cmd(?:\.exe)?\s+/[ckr]\b|powershell(?:\.exe)?\b|pwsh\b|whoami\b|net1?\s+(?:user|localgroup|group|view|use|share|accounts)\b|ipconfig\b|systeminfo\b|tasklist\b|nslookup\s|ping\s+-[nc]\s*\d|certutil\b|bitsadmin\b|mshta\b|rundll32\b|regsvr32\b|wmic\b|schtasks\b|reg\s+(?:query|add|save|export)\b|curl\s+(?:-\S+\s+)*(?:https?://|ftp://|\d)|wget\s+(?:-\S+\s+)*(?:https?://|ftp://|\d)|uname\b|cat\s+/etc/|/bin/(?:ba|da|z)?sh\b|nc(?:at)?\s+-|python[23]?\s+-c\b|perl\s+-e\b|sleep\s+\d+\s*(?:[;|`&]|$))
+        # Backtick and $() substitution, and ${IFS}
+      | `\s*(?:whoami|id|uname|hostname|pwd|ls|dir|ipconfig|sleep\s+\d|ping\s|nslookup\s)[^`]*`
+      | \$\(\s*(?:whoami|id|uname|hostname|pwd|ls|sleep\s+\d|ping\s|nslookup\s|curl\s|wget\s|cat\s)[^)]*\)
+      | \$\{IFS\}
+        # A parameter value that starts with a command, as a web shell receives it. Each command
+        # needs a switch, a Windows path, a separator or the end of the value after it.
+      | =\s*['"]?\s*(?:
+            (?:whoami|hostname|ipconfig|systeminfo|tasklist|nltest|quser|qwinsta|klist|cmdkey|net1?\s+(?:user|localgroup|group|view|use|share|session|accounts|start|stop))(?:\s+(?:/|-|\\\\|[a-z]:|administrators\b)\S*)*\s*['"]?\s*(?:[&|>]|$)
+          | net1?\s+(?:user|localgroup)\b[^&]*?(?:/(?:add|delete|domain|active)\b|\badministrators\b)
+          | cmd(?:\.exe)?\s+/[ckr]\s
+          | powershell(?:\.exe)?\s+-
+          | sc\s+(?:qc|query|queryex|create|config|start|stop|delete)\s+\S
+          | wmic\s+(?:\S+\s+)*?(?:get|list|call|where)\b
+          | (?:dir|type|del|copy|move|icacls|attrib|more)\s+(?:/\S+\s+)*"?[a-z]:\\
+          | reg\s+(?:query|add|save|export|delete)\s+(?:hk|\\\\)
+          | (?:schtasks|taskkill|bitsadmin)\s+/
+          | (?:netstat|certutil)\s+-
+          | arp\s+-a\b
+          | route\s+print\b
+          | [a-z]:\\(?:[^\\&|"]+\\)*[^\\&|"]+\.(?:exe|bat|cmd|ps1|vbs)\b
+        )
+        # Interpreter command lines, download cradles, LOLBins and reverse shells
+      | \bcmd(?:\.exe)?\s+/[ckr]\s+\S
+      | \bpowershell(?:\.exe)?\s+(?:-\w+\s+)*-(?:e|ec|en|enc|encodedcommand|c|command)\s
+      | \b(?:iex|invoke-expression)\s*\(
+      | \bdownload(?:string|file|data)\s*\(
+      | \bfrombase64string\s*\(
+      | \bnew-object\s+(?:system\.)?net\.webclient\b
+      | \bcertutil(?:\.exe)?\s+-(?:urlcache|decode|encode)\b
+      | \bbitsadmin(?:\.exe)?\s+/transfer\b
+      | \bmshta(?:\.exe)?\s+(?:https?:|vbscript:|javascript:)
+      | \bregsvr32(?:\.exe)?\s.*?/i:\s*https?:
+      | \b(?:/bin/)?(?:ba|z)?sh\s+-[ci]\s
+      | /dev/(?:tcp|udp)/
+      | \bnc(?:at)?\s+(?:-\w+\s+)*-e\s
+  filter_label:
+    # These field names also appear as harmless search and sort values.
+    IISDecodedURI|re: '(?i)^[^?]*\?(?:sort|sortby|orderby|field|column|groupby|q|query|search)=(?:hostname|systeminfo)$'
+  filter_not_found:
+    sc-status: 404
+  request_filtering:
+    sc-substatus:
+      - 5   # URL sequence denied
+      - 11  # Double escaping
+      - 18  # Query string sequence denied
+      - 19  # Filtering rule denied the request
+  condition: request and (not filter_not_found or request_filtering) and cmdi and not filter_label
+falsepositives:
+  - Searches or articles about command lines on the site
+  - Authorized vulnerability scans
+level: high

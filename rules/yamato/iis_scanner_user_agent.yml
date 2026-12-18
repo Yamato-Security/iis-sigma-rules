@@ -1,0 +1,28 @@
+title: Web Vulnerability Scanner or Attack Tool User Agent in IIS Logs
+id: 628cc8d8-1c17-4af7-ad90-5c9fc4465058
+status: experimental
+description: |
+  Detects the default user agents of web vulnerability scanners, directory brute-forcers and
+  password guessing tools in IIS logs. IIS logs spaces in the user agent as `+`, so names that
+  contain a space match either form. This rule covers tools that the bundled SigmaHQ rule
+  "Suspicious User-Agents Related To Recon Tools" does not, and the names with spaces from
+  that rule. Attackers can change the user agent, so its absence proves nothing.
+references:
+  - https://attack.mitre.org/techniques/T1595/002/
+  - https://learn.microsoft.com/en-us/windows/win32/http/w3c-logging
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.reconnaissance
+  - attack.t1595.002
+  - attack.t1595.003
+logsource:
+  category: webserver
+  service: iis
+detection:
+  selection:
+    cs-user-agent|re: '(?i)nmap[+ ]scripting[+ ]engine|fuzz[+ ]faster[+ ]u[+ ]fool|wpscan[+ ]v|gis[+ ]-[+ ]appsec[+ ]team|\bnuclei\b|\bmasscan/|dirbuster|\bacunetix|netsparker|\(hydra\)|w3af\.org|\barachni/|openvas|\bnessus|\bjorgee\b|\bwapiti\b|\bsf/\d+\.\d+b\b|\bhavij\b'
+  condition: selection
+falsepositives:
+  - Authorized vulnerability scans
+level: medium

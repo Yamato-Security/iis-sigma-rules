@@ -1,0 +1,62 @@
+title: Password Guessing Against IIS Authentication
+id: 453739b3-74b2-419a-baa1-c6947e09c4e5
+status: experimental
+description: |
+  One client failed IIS Basic or Windows authentication at least 20 times on the same IIS
+  server and site within 5 minutes. IIS logs a failed logon as 401 with substatus 1 and
+  Win32 status 1326 (wrong user name or password), 1909 (account locked out) or 1331
+  (account disabled, for example Guest). Other 401
+  responses, including the 401.2 challenge and the intermediate 401.1 of an NTLM or
+  Kerberos handshake, are not counted. Forms logins answer with 200 or 302 and are not
+  covered. Check whether the same client later received a 200 with a user name in
+  cs-username, and look for event 4625 on the server or domain controller.
+references:
+  - https://learn.microsoft.com/en-us/troubleshoot/developer/webapps/iis/health-diagnostic-performance/http-status-code
+  - https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1300-1699-
+  - https://attack.mitre.org/techniques/T1110/
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.credential-access
+  - attack.t1110.001
+  - attack.t1110.003
+correlation:
+  type: event_count
+  rules:
+    - iis_authentication_failure
+  group-by:
+    - c-ip
+    - IISLogScope
+  timespan: 5m
+  condition:
+    gte: 20
+falsepositives:
+  - A misconfigured client or service that retries with a stale password
+  - Several users behind one proxy or NAT address
+level: medium
+---
+title: IIS Authentication Failure
+id: 6bb48c49-daad-4817-9479-490843db4a03
+name: iis_authentication_failure
+status: experimental
+description: |
+  A 401.1 response with Win32 status 1326 (wrong user name or password), 1909 (account
+  locked out) or 1331 (account disabled). Used by the password guessing correlation and not reported on its own.
+references:
+  - https://learn.microsoft.com/en-us/troubleshoot/developer/webapps/iis/health-diagnostic-performance/http-status-code
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+logsource:
+  category: webserver
+  service: iis
+detection:
+  selection:
+    IISLogType: IIS
+    sc-status: 401
+    sc-substatus: 1
+    sc-win32-status:
+      - 1326
+      - 1909
+      - 1331
+  condition: selection
+level: informational

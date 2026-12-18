@@ -1,0 +1,40 @@
+title: SharePoint ToolShell Request to ToolPane in IIS
+id: 93ae6b30-6742-40e6-bbc2-88836e2ec2d0
+related:
+  - id: 48d053db-6a56-4866-b60d-0975647050ed
+    type: derived
+status: experimental
+description: |
+  A POST to ToolPane carries either a SharePoint sign-out referrer or the edit
+  mode and self-reference seen in ToolShell attacks. The latter also works when
+  cs(Referer) was not logged. Check subsequent requests for spinstall files,
+  changes under the SharePoint layouts folder and the worker process tree.
+  An HTTP redirect is possible during an attempt.
+references:
+  - https://www.microsoft.com/en-us/security/blog/2025/07/22/disrupting-active-exploitation-of-on-premises-sharepoint-vulnerabilities/
+  - https://labs.eye.security/sharepoint-under-siege/
+  - https://github.com/SigmaHQ/sigma/blob/9860d0e7c7dff5cb1bc465b3fb4f0c9a781a1072/rules-emerging-threats/2025/Exploits/CVE-2025-53770/web_win_iis_exploit_cve_2025_53770.yml
+author: Zach Mathis (@yamatosecurity), with reference to Swachchhanda Shrawan Poudel (Nextron Systems)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - cve.2025-53770
+logsource:
+  category: webserver
+  service: iis
+detection:
+  toolpane:
+    IISLogType: IIS
+    cs-method: POST
+    IISCanonicalPath|re: '/_layouts/(?:1[56]/)?toolpane\.aspx$'
+  sign_out:
+    cs-referer|re: '(?i)^[^?#]*/_layouts/(?:1[56]/)?signout\.aspx(?:[?#]|$)'
+  edit_mode:
+    IISDecodedURI|re: '(?i)[?&]displaymode=edit(?:&|$)'
+  self_reference:
+    IISDecodedURI|re: '(?i)[?&]a=/toolpane\.aspx(?:&|$)'
+  condition: toolpane and (sign_out or (edit_mode and self_reference))
+falsepositives:
+  - Security testing or unusual custom SharePoint editing workflows
+level: high

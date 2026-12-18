@@ -1,0 +1,34 @@
+title: Request for a SharePoint ToolShell Spinstall Script in IIS
+id: 4db57236-f133-433f-abc0-211b8a873040
+related:
+  - id: 48d053db-6a56-4866-b60d-0975647050ed
+    type: derived
+status: experimental
+description: |
+  A client requested a script under SharePoint layouts with one of the spinstall
+  names Microsoft observed during ToolShell incidents. Check the status and
+  response size, nearby ToolPane requests and the file on disk. A scan of a
+  missing script can generate this alert.
+references:
+  - https://www.microsoft.com/en-us/security/blog/2025/07/22/disrupting-active-exploitation-of-on-premises-sharepoint-vulnerabilities/
+  - https://github.com/SigmaHQ/sigma/blob/9860d0e7c7dff5cb1bc465b3fb4f0c9a781a1072/rules-emerging-threats/2025/Exploits/CVE-2025-53770/web_win_iis_exploit_cve_2025_53770.yml
+author: Zach Mathis (@yamatosecurity), with reference to Swachchhanda Shrawan Poudel (Nextron Systems)
+date: 2026-12-18
+tags:
+  - attack.persistence
+  - attack.t1505.003
+  - cve.2025-53770
+logsource:
+  category: webserver
+  service: iis
+detection:
+  selection:
+    IISLogType: IIS
+    cs-method:
+      - GET
+      - POST
+    IISCanonicalPath|re: '/_layouts/(?:1[56]/)?spinstall[0-9]*\.aspx(?:/|$)'
+  condition: selection
+falsepositives:
+  - Incident responders and vulnerability scanners checking known script names
+level: medium

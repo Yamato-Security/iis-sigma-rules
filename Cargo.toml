@@ -1,0 +1,15 @@
+[package]
+name = "iis-sigma-rules"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Sigma rules for detecting attacks in IIS logs, shared by Kumade and Juntei"
+repository = "https://github.com/Yamato-Security/iis-sigma-rules"
+license = "DRL-1.1 AND Apache-2.0 AND MIT"
+include = ["/src", "/rules", "/licenses", "/LICENSE.md", "/README.md", "/VALIDATION.md", "/CHANGELOG.md"]
+
+[dependencies]
+
+[dev-dependencies]
+# Evaluate the same Sigma engine as both scanners (v0.7.4). No runtime dependencies.
+sigma-rust = { git = "https://github.com/Yamato-Security/sigma-rust", rev = "05e38ff74c46462550a9e94e2a76294c44380a67", default-features = false }

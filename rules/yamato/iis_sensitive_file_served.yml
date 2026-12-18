@@ -1,0 +1,62 @@
+title: IIS GET for a Sensitive File With a 200, 206 or 304 Response
+id: ab9f3a6c-9c1d-4a02-85b0-d60af7298a76
+status: experimental
+description: |
+  A GET for a sensitive path returned 200, 206 or 304. Look for configuration files,
+  keys, source code, databases, backups and diagnostic handlers. IISCanonicalPath
+  accounts for trailing dots, path parameters and alternate separators. A 304 is a
+  cache validation response with no body. Even a 200 may be a login or error page.
+  Check the response size, handler and adjacent requests before reporting disclosure.
+references:
+  - https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5
+  - https://owasp.org/www-community/attacks/Forced_browsing
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/
+  - https://learn.microsoft.com/en-us/troubleshoot/developer/webapps/iis/health-diagnostic-performance/http-status-code
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.credential-access
+  - attack.t1552.001
+logsource:
+  category: webserver
+  service: iis
+detection:
+  read:
+    IISLogType: IIS
+    cs-method: GET
+    sc-status:
+      - 200
+      - 206
+      - 304
+  sensitive_file:
+    IISCanonicalPath|re: |
+      (?x)
+        # Configuration and secret files
+        \.config$ | /(?:appsettings(?:\.[^/]+)?|secrets|launchsettings|connectionstrings)\.json$ | /global\.asax?$
+      | /(?:unattend|autounattend|sysprep)\.(?:xml|inf)$ | /\.env(?:\.[^/]*)?$
+      | /\.(?:htpasswd|htaccess|npmrc|pypirc|netrc|git-credentials|dockercfg|bash_history|mysql_history|psql_history)$
+      | /(?:id_rsa|id_dsa|id_ecdsa|id_ed25519)$ | /\.(?:aws|ssh|docker|kube|azure)/
+        # Private keys, key stores and publishing profiles
+      | \.(?:pfx|p12|pem|key|ppk|jks|keystore|kdbx|publishsettings|pubxml)$
+        # Source code and project files
+      | \.(?:cs|vb|csproj|vbproj|sln|suo|resx|pdb)$
+        # Databases and dumps
+      | \.(?:mdf|ldf|ndf|mdb|accdb|sdf|db|sqlite3?|db3|sql|dump|bacpac|dacpac)$
+        # Backups, editor copies and archives with backup names
+      | \.(?:bak|bkp|backup|old|orig|save|sav|swp|swo|tmp|copy)$ | ~$
+      | \.(?:aspx|ashx|asmx|asp|asa|config|cs|vb|asax|php|json|xml|inc|ini)\.(?:txt|zip|rar|7z|gz)$
+      | /(?:backups?|bak|old|site|www|wwwroot|web|website|htdocs|inetpub|db|database|dump)(?:[-_.][^/]*)?\.(?:zip|rar|7z|tar|tgz|gz|bz2|xz)$
+        # Version control and IDE folders
+      | /\.(?:git|svn|hg|bzr|cvs|vs|vscode|idea)/ | /\.ds_store$ | /cvs/entries$
+        # ASP.NET diagnostics, application folders, FrontPage private folders and logs
+      | /(?:trace|elmah|glimpse)\.axd(?:/|$) | /app_data/ | /app_code/ | /bin/[^/]+\.(?:dll|pdb|config|xml)$
+      | /_vti_(?:pvt|cnf)/ | \.log$
+  filter_thumbnail_cache:
+    IISCanonicalPath|endswith: '/thumbs.db'
+  condition: read and sensitive_file and not filter_thumbnail_cache
+falsepositives:
+  - Sites that intentionally publish archives, logs or certificates
+  - Administrators viewing ELMAH or trace pages
+level: high

@@ -1,0 +1,33 @@
+title: Suspicious POST to a Static Exchange Resource in IIS
+id: c97dc2ea-ffb5-4dee-be9e-52a0f963b7f3
+related:
+  - id: 67bce556-312f-4c81-9162-c3c9ff2599b2
+    type: derived
+status: experimental
+description: |
+  Exchange clients normally retrieve static resources with GET. A POST to one of
+  these ECP or OWA paths matches activity reported during ProxyLogon attacks.
+  Check Exchange HTTP proxy logs and subsequent file writes. A single request
+  does not identify a threat actor or establish that a web shell was installed.
+references:
+  - https://www.volexity.com/blog/2021/03/02/active-exploitation-of-microsoft-exchange-zero-day-vulnerabilities/
+  - https://github.com/SigmaHQ/sigma/blob/9860d0e7c7dff5cb1bc465b3fb4f0c9a781a1072/rules-emerging-threats/2021/TA/HAFNIUM/web_exchange_exploitation_hafnium.yml
+  - https://github.com/splunk/attack_data/tree/9eeb7b54cba8d8b79988f8c9f9ce505d1eadcd76/datasets/suspicious_behaviour/exchange_2016_iis
+author: Zach Mathis (@yamatosecurity), with reference to Florian Roth (Nextron Systems)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+logsource:
+  category: webserver
+  service: iis
+detection:
+  selection:
+    IISLogType: IIS
+    cs-method: POST
+    IISCanonicalPath|re: '^/(?:ecp/default\.flt|(?:ecp/|owa/auth/(?:current/themes/resources/)?)[^/]+\.(?:js|css|png|gif|jpe?g|ico))$'
+  condition: selection
+falsepositives:
+  - Third-party extensions using static-looking paths for API calls
+  - Authorized exposure scans
+level: medium
