@@ -1,0 +1,45 @@
+title: Server-Side Request Forgery in an IIS Request
+id: 0cebaba6-438f-4a2a-acdd-d5e1fc83dc81
+status: experimental
+description: |
+  Detects a URL to a cloud instance metadata service, to the server itself, or with a scheme
+  that web applications rarely fetch (gopher, dict, ldap, tftp, jar or netdoc) in the decoded
+  request URI (IISDecodedURI). If the application fetches it, an attacker can read cloud
+  credentials or reach internal services. Requests answered with 404 are left out. Check
+  outbound connections from the server and the cloud audit logs for use of the instance's
+  credentials.
+references:
+  - https://owasp.org/www-community/attacks/Server_Side_Request_Forgery
+  - https://cwe.mitre.org/data/definitions/918.html
+  - https://learn.microsoft.com/en-us/azure/virtual-machines/instance-metadata-service
+  - https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instancedata-data-retrieval.html
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.credential-access
+  - attack.t1552.005
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  ssrf:
+    IISDecodedURI|re: |
+      (?ix)
+        # Cloud instance metadata services
+        \b169\.254\.169\.254\b | \b169\.254\.170\.2\b | \bmetadata\.google\.internal\b | \bmetadata\.azure\.com\b
+      | \[fd00:ec2::254\] | \b0xa9fea9fe\b | \b2852039166\b
+        # Schemes that web applications rarely fetch
+      | [=,]\s*(?:gopher|dict|ldap|ldaps|tftp|jar|netdoc)://
+        # A URL to the server itself
+      | =\s*(?:https?|ftp)://(?:[^/@?&]*@)?(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1?\]|\[::ffff:127\.0\.0\.1\]|0x7f[0-9a-f]{6}|2130706433)(?::\d+)?(?:[/?\#&]|$)
+  filter_not_found:
+    sc-status: 404
+  condition: request and not filter_not_found and ssrf
+falsepositives:
+  - Applications that redirect to a local address in a test environment
+  - Authorized vulnerability scans
+level: high

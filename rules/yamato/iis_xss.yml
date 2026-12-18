@@ -1,0 +1,54 @@
+title: Cross-Site Scripting in an IIS Request
+id: 6604ed87-0a29-426f-a675-59a1842e2598
+status: experimental
+description: |
+  Detects cross-site scripting payloads in the decoded request URI (IISDecodedURI): script
+  and other active HTML tags, event handlers in a tag or after a quote, script URLs, dialog
+  calls used as proofs of concept, cookie access and character-code obfuscation. Requests
+  answered with 404 are left out. ASP.NET request validation rejects input such as `<script`
+  with a 500, so a 500 often means the request was blocked rather than reflected. Check
+  whether the page echoes the parameter, and whether other clients loaded the same URL, which
+  can show a link sent to victims.
+references:
+  - https://owasp.org/www-community/attacks/xss/
+  - https://cheatsheetseries.owasp.org/cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.html
+  - https://cwe.mitre.org/data/definitions/79.html
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1189
+  - attack.t1190
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  xss:
+    IISDecodedURI|re: |
+      (?ix)
+        # Script and other active HTML tags
+        <\s*/?\s*(?:script|iframe|frame|frameset|object|embed|applet|svg|math|meta|base|isindex|marquee)\b
+        # An event handler in a tag, such as <img src=x onerror=
+      | <[a-z][^>]*?[\s/'"]on[a-z]{4,}\s*=
+        # An event handler after a quote that closes an attribute
+      | ['"`][\s/]*on(?:error|load|mouseover|mouseenter|mousemove|focus|focusin|blur|click|dblclick|auxclick|toggle|animationstart|animationend|transitionend|pointerover|pointerenter|begin|wheel|input|change|keydown|keyup|copy|paste|scroll|resize|pageshow|hashchange|message)\s*=
+        # Script URLs followed by code
+      | \b(?:javascript|vbscript|livescript)\s*:\s*(?:[\w$.\[\]]+\s*[(`]|/[/*]|void\b|eval\b|\[|'|"|`)
+      | \bdata:text/html[;,]
+        # Dialog calls used as proofs of concept
+      | \b(?:alert|prompt|confirm)\s*(?:\(\s*(?:\d|document\b|window\b|origin\b|/|'|"|`)|`)
+      | \bprint\s*\(\s*\)
+        # Cookie access and character-code obfuscation
+      | \bdocument\s*\.\s*(?:cookie|domain)\b
+      | \bfromcharcode\s*\(\s*\d
+      | \beval\s*\(\s*(?:atob|unescape|decodeuricomponent|string\.fromcharcode|location)\b
+  filter_not_found:
+    sc-status: 404
+  condition: request and not filter_not_found and xss
+falsepositives:
+  - Searches or articles about HTML or JavaScript on the site
+  - Applications that pass HTML in the query string
+  - Authorized vulnerability scans
+level: medium

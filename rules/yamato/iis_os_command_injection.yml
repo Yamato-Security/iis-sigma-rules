@@ -1,0 +1,75 @@
+title: OS Command Injection in an IIS Request
+id: e2327799-5bb9-4da5-8622-1ae78aa39780
+status: experimental
+description: |
+  Detects operating system commands in the decoded request URI (IISDecodedURI): a command
+  after a shell separator, pipe or command substitution, a parameter whose value is a
+  reconnaissance command (as a web shell receives it), and interpreter command lines such as
+  `cmd /c`, encoded PowerShell, download cradles, LOLBins and reverse shells. A single `&`
+  counts only when a space follows, because it also separates query parameters. Requests
+  answered with 404 are left out. Look for child processes of w3wp.exe, new files in the web
+  root and outbound connections from the server around the request time.
+references:
+  - https://owasp.org/www-community/attacks/Command_Injection
+  - https://cwe.mitre.org/data/definitions/78.html
+  - https://attack.mitre.org/techniques/T1505/003/
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+  - attack.execution
+  - attack.t1059
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  cmdi:
+    IISDecodedURI|re: |
+      (?ix)
+        # A command after a shell separator, pipe or command substitution
+        (?:[;|`\r\n]|&&|&\s|\$\()\s*(?:cmd(?:\.exe)?\s+/[ckr]\b|powershell(?:\.exe)?\b|pwsh\b|whoami\b|net1?\s+(?:user|localgroup|group|view|use|share|accounts)\b|ipconfig\b|systeminfo\b|tasklist\b|nslookup\s|ping\s+-[nc]\s*\d|certutil\b|bitsadmin\b|mshta\b|rundll32\b|regsvr32\b|wmic\b|schtasks\b|reg\s+(?:query|add|save|export)\b|curl\s+(?:-\S+\s+)*(?:https?://|ftp://|\d)|wget\s+(?:-\S+\s+)*(?:https?://|ftp://|\d)|uname\b|cat\s+/etc/|/bin/(?:ba|da|z)?sh\b|nc(?:at)?\s+-|python[23]?\s+-c\b|perl\s+-e\b|sleep\s+\d+\s*(?:[;|`&]|$))
+        # Backtick and $() substitution, and ${IFS}
+      | `\s*(?:whoami|id|uname|hostname|pwd|ls|dir|ipconfig|sleep\s+\d|ping\s|nslookup\s)[^`]*`
+      | \$\(\s*(?:whoami|id|uname|hostname|pwd|ls|sleep\s+\d|ping\s|nslookup\s|curl\s|wget\s|cat\s)[^)]*\)
+      | \$\{IFS\}
+        # A parameter value that starts with a command, as a web shell receives it. Each command
+        # needs a switch, a Windows path, a separator or the end of the value after it.
+      | =\s*['"]?\s*(?:
+            (?:whoami|hostname|ipconfig|systeminfo|tasklist|nltest|quser|qwinsta|klist|cmdkey|net1?\s+(?:user|localgroup|group|view|use|share|session|accounts|start|stop))(?:\s+(?:/|-|\\\\|[a-z]:|administrators\b)\S*)*\s*['"]?\s*(?:[&|>]|$)
+          | net1?\s+(?:user|localgroup)\b[^&]*?(?:/(?:add|delete|domain|active)\b|\badministrators\b)
+          | cmd(?:\.exe)?\s+/[ckr]\s
+          | powershell(?:\.exe)?\s+-
+          | sc\s+(?:qc|query|queryex|create|config|start|stop|delete)\s+\S
+          | wmic\s+(?:\S+\s+)*?(?:get|list|call|where)\b
+          | (?:dir|type|del|copy|move|icacls|attrib|more)\s+(?:/\S+\s+)*"?[a-z]:\\
+          | reg\s+(?:query|add|save|export|delete)\s+(?:hk|\\\\)
+          | (?:schtasks|taskkill|bitsadmin)\s+/
+          | (?:netstat|certutil)\s+-
+          | arp\s+-a\b
+          | route\s+print\b
+          | [a-z]:\\(?:[^\\&|"]+\\)*[^\\&|"]+\.(?:exe|bat|cmd|ps1|vbs)\b
+        )
+        # Interpreter command lines, download cradles, LOLBins and reverse shells
+      | \bcmd(?:\.exe)?\s+/[ckr]\s+\S
+      | \bpowershell(?:\.exe)?\s+(?:-\w+\s+)*-(?:e|ec|en|enc|encodedcommand|c|command)\s
+      | \b(?:iex|invoke-expression)\s*\(
+      | \bdownload(?:string|file|data)\s*\(
+      | \bfrombase64string\s*\(
+      | \bnew-object\s+(?:system\.)?net\.webclient\b
+      | \bcertutil(?:\.exe)?\s+-(?:urlcache|decode|encode)\b
+      | \bbitsadmin(?:\.exe)?\s+/transfer\b
+      | \bmshta(?:\.exe)?\s+(?:https?:|vbscript:|javascript:)
+      | \bregsvr32(?:\.exe)?\s.*?/i:\s*https?:
+      | \b(?:/bin/)?(?:ba|z)?sh\s+-[ci]\s
+      | /dev/(?:tcp|udp)/
+      | \bnc(?:at)?\s+(?:-\w+\s+)*-e\s
+  filter_not_found:
+    sc-status: 404
+  condition: request and not filter_not_found and cmdi
+falsepositives:
+  - Searches or articles about command lines on the site
+  - Authorized vulnerability scans
+level: high

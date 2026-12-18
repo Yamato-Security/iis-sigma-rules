@@ -1,0 +1,11 @@
+[package]
+name = "iis-sigma-rules"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Sigma rules for detecting attacks in IIS logs, shared by Kumade and Juntei"
+repository = "https://github.com/Yamato-Security/iis-sigma-rules"
+license = "DRL-1.1 AND Apache-2.0 AND MIT"
+include = ["/src", "/rules", "/licenses", "/LICENSE.md", "/README.md", "/CHANGELOG.md"]
+
+[dependencies]

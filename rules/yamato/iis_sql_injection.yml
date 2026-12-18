@@ -1,0 +1,67 @@
+title: SQL Injection in an IIS Request
+id: 2a16c189-607d-498b-9d98-b889395b4261
+status: experimental
+description: |
+  Detects SQL injection syntax in the decoded request URI (IISDecodedURI): a UNION query,
+  a comparison after a closing quote, a comment after a quote, a time delay, an error-based
+  conversion, a system catalog or database function, character concatenation or a stacked
+  statement. IIS logs only the URI, so payloads in a POST body, a cookie or a header are not
+  visible. Requests answered with 404 are left out because they did not reach an existing
+  page. A 500 can mean that the injected text broke the query. Compare the responses for the
+  same page and check the application and database logs.
+references:
+  - https://owasp.org/www-community/attacks/SQL_Injection
+  - https://cwe.mitre.org/data/definitions/89.html
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.initial-access
+  - attack.t1190
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  sqli:
+    IISDecodedURI|re: |
+      (?ix)
+        # A UNION query, with spaces, parentheses or comments between the keywords
+        \bunion(?:\s|\(|/\*!?\d*|\*/)+(?:(?:all|distinct)(?:\s|\(|/\*!?\d*|\*/)+)?select\b
+        # A comparison after a closing quote, such as ' or '1'='1
+      | ['"]\s*\)*\s*(?:or|and|xor)\s+\(?\s*(?:'[^']*'|"[^"]*"|\d+|true|false|null)\s*(?:=|<>|!=|<|>|\blike\b|\bis\b)
+        # A comparison between numbers, such as 1 AND 5717=5717
+      | (?:\d|\))\s+(?:and|or|xor)\s+\(?\s*\d+\s*(?:=|<>|!=|<|>)\s*\(?\s*\d+
+        # A comment after a quote, such as admin'--
+      | ['"]\)*\s*(?:--(?:\s|$)|\#(?:\s|$)|/\*)
+        # Time delays
+      | \bwaitfor\s+(?:delay|time)\s+['"]\d
+      | (?:\b(?:and|or|select|if|when|then|else)\b|[,;'"])\s*\(?\s*(?:sleep|pg_sleep|benchmark|dbms_lock\.sleep|dbms_pipe\.receive_message)\s*\(\s*[\d('"]
+        # Error-based conversions
+      | \b(?:convert|cast)\s*\(\s*(?:n?varchar|n?char|int)\b
+      | \b(?:extractvalue|updatexml)\s*\(
+      | \bfloor\s*\(\s*rand\s*\(
+        # System catalogs, variables and functions
+      | @@(?:version|servername|datadir|hostname|basedir)\b
+      | \b(?:information_schema|sysobjects|syscolumns|sysdatabases|sysusers|msysobjects|msysaccessobjects|pg_catalog|pg_shadow|sqlite_master|all_tab_columns|user_tab_columns|mysql\.user)\b
+      | \bsys\.(?:objects|tables|columns|databases|sql_logins|server_principals|syslogins)\b
+      | \bmaster\.\.(?:sys|xp_)
+      | \b(?:db_name|user_name|suser_sname|is_srvrolemember|has_dbaccess|database|current_user|session_user)\s*\(\s*\)
+        # Character concatenation
+      | \bchar\s*\(\s*\d+\s*\)\s*(?:\+|\|\|)\s*char\s*\(
+      | \bconcat(?:_ws)?\s*\(\s*(?:0x[0-9a-f]+|char\s*\(|@@|null\b)
+        # Stacked statements
+      | ;\s*(?:drop|truncate)\s+table\b
+      | ;\s*(?:exec|execute)\s*\(?\s*(?:@|xp_|sp_|master\b)
+      | ;\s*declare\s+@\w+
+      | ;\s*shutdown\b
+      | ;\s*insert\s+into\b
+      | ;\s*update\s+\w+\s+set\b
+      | ;\s*delete\s+from\b
+  filter_not_found:
+    sc-status: 404
+  condition: request and not filter_not_found and sqli
+falsepositives:
+  - Searches or articles about SQL on the site
+  - Authorized vulnerability scans
+level: high

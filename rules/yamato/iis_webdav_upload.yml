@@ -1,0 +1,41 @@
+title: Script Uploaded or File Moved Through WebDAV on IIS
+id: 18251158-39bb-4a53-a6f4-6128a9549764
+status: experimental
+description: |
+  Detects a successful WebDAV PUT of a server-side script or executable file, and a
+  successful WebDAV MOVE or COPY. Attackers upload a web shell directly, or upload it with a
+  harmless extension and then rename it with MOVE. IIS logs the source of a MOVE or COPY,
+  not the Destination header, so look at the files written in the web root at that time.
+  Check the authenticated user in cs-username and the WebDAV authoring rules of the site.
+references:
+  - https://learn.microsoft.com/en-us/iis/configuration/system.webserver/webdav/
+  - https://attack.mitre.org/techniques/T1505/003/
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.persistence
+  - attack.t1505.003
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  put_script:
+    cs-method: PUT
+    sc-status:
+      - 200
+      - 201
+      - 204
+    IISCanonicalPath|re: '\.(?:aspx|ashx|asmx|asp|asa|cer|cdx|config|soap|svc|xamlx|rem|php\d?|phtml|jsp|jspx|shtml|shtm|stm|exe|dll|bat|cmd|ps1|vbs|hta|war)$'
+  move_or_copy:
+    cs-method:
+      - MOVE
+      - COPY
+    sc-status:
+      - 201
+      - 204
+  condition: request and (put_script or move_or_copy)
+falsepositives:
+  - Publishing through WebDAV by site administrators
+level: high

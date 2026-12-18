@@ -1,0 +1,54 @@
+title: Forced Browsing Attempt for a Sensitive or Administrative Path on IIS
+id: 6f97c1b5-2c13-4d52-bf5a-09f2de81f8ae
+status: experimental
+description: |
+  Detects a request that IIS did not serve for a path that directory and file enumeration
+  tools try and that visitors do not request: version control and secret files, IIS
+  configuration and its backups, archives with backup names, ASP.NET diagnostic handlers,
+  FrontPage and legacy IIS folders, the admin pages of other platforms (WordPress,
+  phpMyAdmin, Tomcat, Spring Boot, JBoss and Solr), CGI folders and Apache status pages.
+  A served sensitive file is reported by "Sensitive File Served by IIS" instead, and a served
+  admin page of another platform means that the site runs it. Many such requests from one
+  client in a short time mean a scan. Check what else that client requested and received.
+references:
+  - https://owasp.org/www-community/attacks/Forced_browsing
+  - https://attack.mitre.org/techniques/T1595/003/
+author: Zach Mathis (@yamatosecurity)
+date: 2026-12-18
+tags:
+  - attack.reconnaissance
+  - attack.t1595.003
+logsource:
+  category: webserver
+  service: iis
+detection:
+  request:
+    IISLogType: IIS
+  probe:
+    IISCanonicalPath|re: |
+      (?x)
+        # Version control folders, secrets and container files
+        /\.(?:git|svn|hg|bzr|cvs|vscode|idea|aws|ssh|docker|kube)(?:/|$)
+      | /\.(?:env|htpasswd|htaccess|npmrc|netrc|git-credentials|dockercfg|ds_store|bash_history)(?:\.[^/]*)?$
+      | /(?:id_rsa|id_dsa|id_ecdsa|id_ed25519)$ | /(?:appsettings(?:\.[^/]+)?|secrets)\.json$ | /docker-compose\.ya?ml$
+        # IIS configuration, ASP.NET handlers, FrontPage and legacy IIS folders
+      | /web\.config(?:\.[^/]+)?$ | /(?:trace|elmah|glimpse)\.axd(?:/|$) | /_vti_(?:pvt|cnf|bin)/
+      | /(?:iisadmin|iisadmpwd|iishelp|msadc|_mem_bin|iissamples)(?:/|$) | /app_data/ | /bin/[^/]+\.dll$
+        # Backup copies and archives with backup names
+      | /(?:backups?|bak|old|site|www|wwwroot|web|website|htdocs|inetpub|db|database|dump)(?:[-_.][^/]*)?\.(?:zip|rar|7z|tar|tgz|gz|bz2|sql|bak)$
+      | \.(?:aspx|config|asax|cs)\.(?:bak|old|orig|save|swp|txt)$
+        # Admin pages of other platforms, CGI folders and Apache status pages
+      | /wp-(?:admin|login\.php|content|includes|config\.php)(?:/|$) | /xmlrpc\.php$
+      | /(?:phpmyadmin|pma|myadmin|mysqladmin|adminer)(?:/|\.php$|$) | /phpinfo\.php$
+      | /(?:manager/html|host-manager/html|jmx-console|web-console|invoker|solr/admin)(?:/|$) | /actuator(?:/|$)
+      | /(?:web|meta)-inf/ | /cgi-(?:bin|sys)/ | /server-(?:status|info)$
+  filter_served:
+    sc-status:
+      - 200
+      - 206
+      - 304
+  condition: request and not filter_served and probe
+falsepositives:
+  - Authorized vulnerability scans
+  - Browser extensions and monitoring tools that check well-known paths
+level: low
