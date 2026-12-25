@@ -55,7 +55,10 @@ fn every_document_compiles_and_correlation_inputs_resolve() {
 // Exercise the fields produced by both scanners. Log parsing and decoding remain
 // in their integration tests. All examples here are synthetic.
 fn rule(name: &str) -> Rule {
-    let path = format!("rules/yamato/iis_{name}.yml");
+    rule_at(&format!("rules/yamato/iis_{name}.yml"))
+}
+
+fn rule_at(path: &str) -> Rule {
     let file = RULES.iter().find(|r| r.path == path).unwrap();
     rule_from_yaml(file.yaml).unwrap()
 }
@@ -71,6 +74,57 @@ fn request(method: &str, uri: &str, status: i64) -> Event {
     event.insert("IISCanonicalPath", path.to_ascii_lowercase());
     event.insert("sc-status", status);
     event
+}
+
+#[test]
+fn rejected_path_probes_are_still_evidence() {
+    let rule = rule_at("rules/community/bluefox.yml");
+    for (status, reason) in [(400, "URL"), (403, "Forbidden")] {
+        for (uri, expected) in [
+            (r"/assets\..\..\Windows\win.ini", true),
+            ("/assets/.../settings.ini", true),
+            ("/aspnet_webadmin/", true),
+            ("/view%E2%80%A8.aspx", true),
+            (r"/assets\..\WinSxS\component", true),
+            ("/images/logo.png", false),
+        ] {
+            let mut event = request("GET", uri, status);
+            event.insert("cs-uri-stem", uri);
+            assert_eq!(rule.is_match(&event), expected, "IIS {status}: {uri}");
+            event.insert("IISLogType", "HTTPERR");
+            event.insert("s-reason", reason);
+            assert_eq!(rule.is_match(&event), expected, "{status} {reason}: {uri}");
+        }
+    }
+}
+
+#[test]
+fn rejected_xss_probes_are_still_evidence() {
+    let rule = rule_at("rules/sigmahq/web_xss_in_access_logs.yml");
+    for (status, reason) in [(400, "URL"), (403, "Forbidden")] {
+        // Use the whole query as the keyword here. Both scanners also
+        // check for substrings in the raw log line during parsing.
+        for (query, expected) in [
+            ("=<script>", true),
+            ("=%3Cscript%3E", true),
+            ("document.cookie", true),
+            ("q=browser+settings", false),
+        ] {
+            let uri = format!("/search?{query}");
+            let mut event = request("GET", &uri, status);
+            event.insert("cs-uri-stem", "/search");
+            event.insert("cs-uri-query", query);
+            event.insert("IISRawRequest", format!("GET {uri} {status}"));
+            assert_eq!(rule.is_match(&event), expected, "IIS {status}: {query}");
+            event.insert("IISLogType", "HTTPERR");
+            event.insert("s-reason", reason);
+            assert_eq!(
+                rule.is_match(&event),
+                expected,
+                "{status} {reason}: {query}"
+            );
+        }
+    }
 }
 
 #[test]

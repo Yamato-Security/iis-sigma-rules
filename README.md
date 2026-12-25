@@ -24,6 +24,8 @@ Juntei also supports `auto-parse --sigma`. For rule sources and license notices,
 
 ## Interpreting an alert
 
+- **Keep rejected attempts in the timeline.** The HTTPERR [error reason](https://learn.microsoft.com/en-us/windows/win32/http/types-of-errors-logged-by-the-http-server-api) describes how HTTP.sys handled the request. A `400 URL` or `403 Forbidden` can still reveal an XSS or traversal probe. Check site logs and server activity separately to determine whether any request succeeded.
+- **Check the target before naming an exploit.** A traversal probe for a common file such as `win.ini` can trigger the [URI rule](rules/community/bluefox.yml). Traversal alone cannot establish that the scanner targeted NemesIIS. Look for framework paths and related ASP.NET activity.
 - **Check the status and substatus.** For the six Yamato URI payload rules, ordinary `404` responses are suppressed. [IIS request filtering](https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/) also uses `404`. The rules retain a matching payload on `404.5`, `404.11`, `404.18` or `404.19`. These codes indicate filtering. A substatus alone does not trigger an alert.
 - **Distinguish uploads from file moves.** A successful `PUT` to a script or executable path is high priority. A successful WebDAV `MOVE` or `COPY` is a low-priority lead. Standard IIS logs usually omit the destination, so check file writes for the new name.
 - **Check what the server returned.** An application can serve a login page with `200`. A [`304` response](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) contains no response body. Check the method, response size and server-side evidence before concluding that someone read a file or ran code.

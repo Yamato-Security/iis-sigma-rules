@@ -6,6 +6,10 @@ Run `cargo test` to check the rule inventory, IDs, compilation, correlation inpu
 
 The [rule tests](src/detections.rs) start with the fields an IIS scanner supplies. For a change to paths, encodings or W3C field placement, also test the actual log parsers. Build both tools against the **same rule revision**. Adding a directory of bundled rules to a binary that already has those IDs will cause duplicate-ID errors.
 
+## Rejected requests
+
+The `rejected_path_probes_are_still_evidence` and `rejected_xss_probes_are_still_evidence` tests exercise the same indicators in IIS site logs and HTTPERR. Both `400 URL` and `403 Forbidden` must retain matching probes. An ordinary path or query with the same status and reason must stay quiet. Compare the rule ID, severity and source line when testing a title change.
+
 ## Compare the two scanners
 
 Put the test logs under `logs/W3SVC1`. Keep logs from different sites separate so a correlation cannot span two sites. For this comparison use the same site and computer names and a fresh output directory per scanner.
