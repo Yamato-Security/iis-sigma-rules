@@ -55,7 +55,10 @@ fn every_document_compiles_and_correlation_inputs_resolve() {
 // Exercise the fields produced by both scanners. Log parsing and decoding remain
 // in their integration tests. All examples here are synthetic.
 fn rule(name: &str) -> Rule {
-    let path = format!("rules/yamato/iis_{name}.yml");
+    rule_at(&format!("rules/yamato/iis_{name}.yml"))
+}
+
+fn rule_at(path: &str) -> Rule {
     let file = RULES.iter().find(|r| r.path == path).unwrap();
     rule_from_yaml(file.yaml).unwrap()
 }
@@ -71,6 +74,73 @@ fn request(method: &str, uri: &str, status: i64) -> Event {
     event.insert("IISCanonicalPath", path.to_ascii_lowercase());
     event.insert("sc-status", status);
     event
+}
+
+#[test]
+fn only_explicit_http_sys_parse_rejections_filter_generic_probes() {
+    let nemesiis = rule_at("rules/community/bluefox.yml");
+    let xss = rule_at("rules/sigmahq/web_xss_in_access_logs.yml");
+    for (check, uri) in [
+        (&nemesiis, r"/assets\..\..\Windows\win.ini"),
+        (&nemesiis, "/assets/.../settings.ini"),
+        (&xss, "/search?document.cookie"),
+    ] {
+        let mut probe = Event::from([
+            ("cs-method", "GET"),
+            ("c-uri", uri),
+            ("IISDecodedURI", uri),
+            ("IISRawRequest", uri),
+        ]);
+        if let Some((_, query)) = uri.split_once('?') {
+            probe.insert("cs-uri-query", query);
+        }
+        let mut no_status = probe.clone();
+        no_status.insert("IISLogType", "HTTPERR");
+        no_status.insert("s-reason", "URL");
+        assert!(check.is_match(&no_status), "missing status: {uri}");
+
+        for (status, reason, rejected) in [
+            (400, "URL", true),
+            (403, "Forbidden", true),
+            (400, "Forbidden", false),
+            (403, "URL", false),
+            (400, "BadRequest", false),
+            (503, "QueueFull", false),
+            (200, "URL", false),
+        ] {
+            let mut event = probe.clone();
+            event.insert("sc-status", status);
+            let mut no_reason = event.clone();
+            no_reason.insert("IISLogType", "HTTPERR");
+            assert!(check.is_match(&no_reason), "missing reason: {uri}");
+            event.insert("s-reason", reason);
+            assert!(check.is_match(&event), "missing source: {uri}");
+            event.insert("IISLogType", "HTTPERR");
+            assert_eq!(check.is_match(&event), !rejected, "{uri} {status} {reason}");
+            event.insert("IISLogType", "IIS");
+            assert!(check.is_match(&event), "site log: {uri} {status} {reason}");
+        }
+    }
+}
+
+#[test]
+fn rejected_requests_keep_specific_aspnet_indicators() {
+    let nemesiis = rule_at("rules/community/bluefox.yml");
+    for (status, reason) in [(400, "URL"), (403, "Forbidden")] {
+        for uri in [
+            "/aspnet_webadmin/",
+            "/view%E2%80%A8.aspx",
+            r"/assets\..\WinSxS\component",
+            "/assets/.../aspnet_client/",
+            "/(X(test))/.../page",
+        ] {
+            let mut event = request("GET", uri, status);
+            event.insert("IISLogType", "HTTPERR");
+            event.insert("s-reason", reason);
+            event.insert("cs-uri-stem", uri);
+            assert!(nemesiis.is_match(&event), "{uri} {status} {reason}");
+        }
+    }
 }
 
 #[test]

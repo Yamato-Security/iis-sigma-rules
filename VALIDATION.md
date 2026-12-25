@@ -6,6 +6,18 @@ Run `cargo test` to check the rule inventory, IDs, compilation, correlation inpu
 
 The [rule tests](src/detections.rs) start with the fields an IIS scanner supplies. For a change to paths, encodings or W3C field placement, also test the actual log parsers. Build both tools against the **same rule revision**. Adding a directory of bundled rules to a binary that already has those IDs will cause duplicate-ID errors.
 
+## HTTP.sys rejection checks
+
+Replay the same indicators with different log sources. The table gives the expected result for the two named rules. Other rules evaluate each row independently.
+
+| Input | Cross Site Scripting Strings on a GET with `document.cookie` | NemesIIS URI rule on generic traversal | NemesIIS URI rule on traversal targeting WinSxS |
+|---|---|---|---|
+| HTTPERR with `400 URL` or `403 Forbidden` | Skip | Skip | Match |
+| HTTPERR with `400 BadRequest`, `400 Forbidden` or `403 URL` | Match | Match | Match |
+| IIS site log with status `400` or `403` | Match | Match | Match |
+
+The unit tests also cover missing fields, an unrelated status and specific ASP.NET indicators. HTTPERR may contain genuine attack attempts. Keep the raw log for investigations of rejected traffic.
+
 ## Compare the two scanners
 
 Put the test logs under `logs/W3SVC1`. Keep logs from different sites separate so a correlation cannot span two sites. For this comparison use the same site and computer names and a fresh output directory per scanner.
