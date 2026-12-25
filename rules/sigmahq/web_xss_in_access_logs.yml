@@ -1,18 +1,13 @@
 title: Cross Site Scripting Strings
 id: 65354b83-a2ea-4ea6-8414-3ab38be0d409
 status: test
-description: |
-    Detects XSS strings in GET requests. Excludes two HTTP.sys URL parsing
-    failures before the application handled the request. A match identifies
-    an attempt and does not establish script execution in a browser.
+description: Detects XSS attempts injected via GET requests in access logs
 references:
-    - https://github.com/SigmaHQ/sigma/blob/97a340da810a1dc0a0f937caf462c912a9923528/rules/web/webserver_generic/web_xss_in_access_logs.yml
-    - https://learn.microsoft.com/en-us/windows/win32/http/types-of-errors-logged-by-the-http-server-api
     - https://web.archive.org/web/20251215224505/https://github.com/payloadbox/xss-payload-list
     - https://portswigger.net/web-security/cross-site-scripting/contexts
-author: Saw Win Naung, Nasreddine Bencherchali, Zach Mathis (@yamatosecurity)
+author: Saw Win Naung, Nasreddine Bencherchali
 date: 2021-08-15
-modified: 2026-12-25
+modified: 2022-06-14
 tags:
     - attack.initial-access
     - attack.t1189
@@ -40,16 +35,7 @@ detection:
         - 'javascript%3Aalert'
     filter:
         sc-status: 404
-    # A site can return the same status codes after processing a request.
-    # Only suppress explicit URL parsing rejections in the HTTP.sys error log.
-    filter_parse_rejection:
-        - IISLogType: HTTPERR
-          sc-status: 400
-          s-reason: URL
-        - IISLogType: HTTPERR
-          sc-status: 403
-          s-reason: Forbidden
-    condition: select_method and keywords and not filter and not filter_parse_rejection
+    condition: select_method and keywords and not filter
 falsepositives:
     - JavaScripts,CSS Files and PNG files
     - User searches in search boxes of the respective website

@@ -77,68 +77,52 @@ fn request(method: &str, uri: &str, status: i64) -> Event {
 }
 
 #[test]
-fn only_explicit_http_sys_parse_rejections_filter_generic_probes() {
-    let nemesiis = rule_at("rules/community/bluefox.yml");
-    let xss = rule_at("rules/sigmahq/web_xss_in_access_logs.yml");
-    for (check, uri) in [
-        (&nemesiis, r"/assets\..\..\Windows\win.ini"),
-        (&nemesiis, "/assets/.../settings.ini"),
-        (&xss, "/search?document.cookie"),
-    ] {
-        let mut probe = Event::from([
-            ("cs-method", "GET"),
-            ("c-uri", uri),
-            ("IISDecodedURI", uri),
-            ("IISRawRequest", uri),
-        ]);
-        if let Some((_, query)) = uri.split_once('?') {
-            probe.insert("cs-uri-query", query);
-        }
-        let mut no_status = probe.clone();
-        no_status.insert("IISLogType", "HTTPERR");
-        no_status.insert("s-reason", "URL");
-        assert!(check.is_match(&no_status), "missing status: {uri}");
-
-        for (status, reason, rejected) in [
-            (400, "URL", true),
-            (403, "Forbidden", true),
-            (400, "Forbidden", false),
-            (403, "URL", false),
-            (400, "BadRequest", false),
-            (503, "QueueFull", false),
-            (200, "URL", false),
+fn rejected_path_probes_are_still_evidence() {
+    let rule = rule_at("rules/community/bluefox.yml");
+    for (status, reason) in [(400, "URL"), (403, "Forbidden")] {
+        for (uri, expected) in [
+            (r"/assets\..\..\Windows\win.ini", true),
+            ("/assets/.../settings.ini", true),
+            ("/aspnet_webadmin/", true),
+            ("/view%E2%80%A8.aspx", true),
+            (r"/assets\..\WinSxS\component", true),
+            ("/images/logo.png", false),
         ] {
-            let mut event = probe.clone();
-            event.insert("sc-status", status);
-            let mut no_reason = event.clone();
-            no_reason.insert("IISLogType", "HTTPERR");
-            assert!(check.is_match(&no_reason), "missing reason: {uri}");
-            event.insert("s-reason", reason);
-            assert!(check.is_match(&event), "missing source: {uri}");
+            let mut event = request("GET", uri, status);
+            event.insert("cs-uri-stem", uri);
+            assert_eq!(rule.is_match(&event), expected, "IIS {status}: {uri}");
             event.insert("IISLogType", "HTTPERR");
-            assert_eq!(check.is_match(&event), !rejected, "{uri} {status} {reason}");
-            event.insert("IISLogType", "IIS");
-            assert!(check.is_match(&event), "site log: {uri} {status} {reason}");
+            event.insert("s-reason", reason);
+            assert_eq!(rule.is_match(&event), expected, "{status} {reason}: {uri}");
         }
     }
 }
 
 #[test]
-fn rejected_requests_keep_specific_aspnet_indicators() {
-    let nemesiis = rule_at("rules/community/bluefox.yml");
+fn rejected_xss_probes_are_still_evidence() {
+    let rule = rule_at("rules/sigmahq/web_xss_in_access_logs.yml");
     for (status, reason) in [(400, "URL"), (403, "Forbidden")] {
-        for uri in [
-            "/aspnet_webadmin/",
-            "/view%E2%80%A8.aspx",
-            r"/assets\..\WinSxS\component",
-            "/assets/.../aspnet_client/",
-            "/(X(test))/.../page",
+        // Use the whole query as the keyword here. Both scanners also
+        // check for substrings in the raw log line during parsing.
+        for (query, expected) in [
+            ("=<script>", true),
+            ("=%3Cscript%3E", true),
+            ("document.cookie", true),
+            ("q=browser+settings", false),
         ] {
-            let mut event = request("GET", uri, status);
+            let uri = format!("/search?{query}");
+            let mut event = request("GET", &uri, status);
+            event.insert("cs-uri-stem", "/search");
+            event.insert("cs-uri-query", query);
+            event.insert("IISRawRequest", format!("GET {uri} {status}"));
+            assert_eq!(rule.is_match(&event), expected, "IIS {status}: {query}");
             event.insert("IISLogType", "HTTPERR");
             event.insert("s-reason", reason);
-            event.insert("cs-uri-stem", uri);
-            assert!(nemesiis.is_match(&event), "{uri} {status} {reason}");
+            assert_eq!(
+                rule.is_match(&event),
+                expected,
+                "{status} {reason}: {query}"
+            );
         }
     }
 }

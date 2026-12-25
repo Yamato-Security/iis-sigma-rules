@@ -2,8 +2,8 @@
 
 ## 1.0.1
 
-- Reduce noise from HTTP.sys URL parsing failures in the XSS and NemesIIS URI rules. Keep specific ASP.NET indicators and leave IIS site log detections unchanged.
-- Test the status and reason pairs, incomplete events, IIS site responses and targeted requests.
+- Rename the broad NemesIIS URI alert to `IIS Path Traversal or Suspicious ASP.NET URI`. Its rule ID, severity and matching logic are unchanged.
+- Add regression tests for XSS and traversal attempts rejected by HTTP.sys and for ordinary requests with the same status and reason.
 
 ## 1.0.0
 

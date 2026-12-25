@@ -1,23 +1,21 @@
-title: NemesIIS CVE-2026-142748 Exploit Artifacts in Web Request URI
+title: IIS Path Traversal or Suspicious ASP.NET URI
 id: 6e0d62a8-4a46-4216-980f-49575ab1705b
 related:
   - id: e2f8a1c3-6b94-4d27-8a15-3f7c9e0b2d48
     type: derived
 status: experimental
 description: |
-  Detects the request-URI artifacts of the CVE-2026-142748 (NemesIIS) ASP.NET RCE:
-  Unicode quote / line-separator breakout characters, the WinSxS aspnet_webadmin
-  target path, legacy three-dot traversal segments, and backslash traversal. The
-  punctuation check is limited to the path. Backslash traversal alone at the
-  path/query boundary is handled by the CVE-2026-105519 rule. Independent
-  NemesIIS indicators still match on the same request. For HTTP.sys URL parsing
-  rejections, traversal alone does not identify NemesIIS. Check the logged URI
-  for evidence that the request targeted ASP.NET.
+  Detects traversal sequences, aspnet_webadmin paths and encoded punctuation
+  associated with ASP.NET probes. Generic traversal also occurs during web
+  scanning. Look for a framework target such as WinSxS or aspnet_client and
+  corroborating ASP.NET activity before attributing a request to NemesIIS
+  (CVE-2026-142748). An HTTP.sys rejection still records the attempt.
+  The punctuation check applies to the path. The CVE-2026-105519 rule covers
+  backslash traversal confined to the path and query boundary.
 references:
   - https://github.com/BLuef0x27/nemesiis-detection-kit
   - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748
   - https://www.slcyber.io/research/nemesiis
-  - https://learn.microsoft.com/en-us/windows/win32/http/types-of-errors-logged-by-the-http-server-api
 author: nemesiis-detection-kit contributors, Zach Mathis (IIS field adaptation)
 date: 2026-12-09
 modified: 2026-12-25
@@ -39,7 +37,7 @@ detection:
       - '%u2028'
   selection_component:
     c-uri|contains: 'aspnet_webadmin'
-  legacy_traversal:
+  selection_traversal:
     c-uri|contains:
       - '/.../'
       # The query delimiter is a literal question mark, not a Sigma wildcard.
@@ -53,26 +51,8 @@ detection:
   # Two literal traversals may share a separator.
   another_traversal:
     c-uri|re: '\\\.\.\\(?:.*\\)?\.\.\\'
-  # HTTP.sys also rejects generic file probes here. Keep the status and
-  # reason paired, and never apply the exception to IIS site access logs.
-  filter_parse_rejection:
-    - IISLogType: HTTPERR
-      sc-status: 400
-      s-reason: URL
-    - IISLogType: HTTPERR
-      sc-status: 403
-      s-reason: Forbidden
-  framework_target:
-    IISDecodedURI|contains:
-      - 'winsxs'
-      - 'aspnet_client'
-      - 'aspnet_webadmin'
-      - '/(x('
-  condition: >-
-    selection_breakout or selection_component or
-    ((legacy_traversal or (backslash_traversal and (not filter_path_query or another_traversal)))
-    and (not filter_parse_rejection or framework_target))
+  condition: 1 of selection_* or (backslash_traversal and (not filter_path_query or another_traversal))
 falsepositives:
-  - Internationalized paths, administrative software and vulnerability testing
-  - Security teams running authorized vulnerability scans (allow-list the scanner source IP)
+  - Internationalized paths and administrative software
+  - Authorized testing can generate genuine probes without a compromise
 level: medium
